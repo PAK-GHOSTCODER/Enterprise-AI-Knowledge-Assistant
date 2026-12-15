@@ -1,0 +1,11 @@
+.env
+apkey
+apkey.*
+credentials.json
+token.json
+enterprise_chroma_db/
+uploaded_docs/
+Data/
+*.pdf
+__pycache__/
+.vscode/ABC.txt
