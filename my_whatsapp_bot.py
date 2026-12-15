@@ -7,8 +7,8 @@
 # load_dotenv()
 # llm = GoogleGenAI(model="gemini-3.5-flash-lite", api_key=os.environ.get("GEMINI_API_KEY"))
 
-# ID_INSTANCE = "710722843554"
-# API_TOKEN = "57b604cb2a5d4f938ed93f748d277c692ab7326d7c294786ba"
+# ID_INSTANCE = os.environ.get("GREEN_ID_INSTANCE")
+# API_TOKEN = os.environ.get("GREEN_API_TOKEN")
 # # Green-API dashboard mein jo apiUrl dikhe wahi host rakhein (e.g. https://7107.api.green-api.com ya https://api.green-api.com)
 # API_HOST = "https://7107.api.green-api.com"
 # BASE_URL = f"{API_HOST}/waInstance{ID_INSTANCE}"
