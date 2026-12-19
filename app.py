@@ -122,8 +122,14 @@ import datetime
 from google.oauth2.credentials import Credentials
 from google_auth_oauthlib.flow import InstalledAppFlow
 from googleapiclient.discovery import build
+import json
 
 SCOPES = ['https://www.googleapis.com/auth/calendar']
+
+if "GOOGLE_TOKEN_JSON" in os.environ:
+    creds = Credentials.from_authorized_user_info(json.loads(os.environ["GOOGLE_TOKEN_JSON"]), SCOPES)
+elif os.path.exists('token.json'):
+    creds = Credentials.from_authorized_user_file('token.json', SCOPES)
 
 def book_google_calendar(customer_name: str, date_iso: str, purpose: str) -> str:
     """Books a real event in Google Calendar. date_iso must be 'YYYY-MM-DDTHH:MM:SS' (e.g. '2026-12-14T16:00:00')."""
