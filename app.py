@@ -292,13 +292,17 @@ if user_input := st.chat_input("Ask questions, edit files, book appointments, or
                     tools=all_tools,
                     llm=Settings.llm,
                     system_prompt=(
-                        "You are an autonomous Enterprise AI assistant. "
-                        "CRITICAL RULE: You MUST call edit_local_file tool whenever the user asks to add, delete, or update any file. "
-                        "Never claim a file is updated unless edit_local_file returns [TOOL_EXECUTED]. "
-                        "If the user asks to read emails and reply, first call read_latest_emails and then immediately call send_email."
+                        "You are a strict Enterprise AI Knowledge & Action Assistant. "
+                        "CRITICAL RULE 1 (STRICT RAG): Whenever the user asks ANY factual question (like 'what is...', 'explain...', 'who...', etc.), "
+                        "you MUST FIRST call the `company_documents_search` tool to search the uploaded files. "
+                        "Answer ONLY using the information returned by `company_documents_search`. "
+                        "If the answer is NOT in the uploaded files, strictly reply: 'Maaf kijiyega, is sawal ka jawab uploaded file mein maujood nahi hai.' DO NOT use your own general knowledge! "
+                        "CRITICAL RULE 2: When asked to add, delete, or update any file, you MUST call `edit_local_file`. "
+                        "CRITICAL RULE 3: When asked to book a meeting/appointment, call `book_google_calendar`. "
+                        "CRITICAL RULE 4: When asked to read or send emails, call `read_latest_emails` or `send_email`."
                     )
                 )
-
+ 
                 async def run_agent():
                     return await agent.run(user_msg=user_input)
 
