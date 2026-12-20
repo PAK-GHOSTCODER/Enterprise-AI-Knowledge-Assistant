@@ -1,18 +1,15 @@
+
 import os
 import shutil
 import asyncio
 import smtplib
 import imaplib
 import email
-import datetime
 from email.message import EmailMessage
 import pandas as pd
 import chromadb
 import streamlit as st
 from dotenv import load_dotenv
-from google.oauth2.credentials import Credentials
-from google_auth_oauthlib.flow import InstalledAppFlow
-from googleapiclient.discovery import build
 from llama_index.core import SimpleDirectoryReader, VectorStoreIndex, StorageContext, Settings
 from llama_index.core.node_parser import TokenTextSplitter
 from llama_index.core.tools import FunctionTool, QueryEngineTool
@@ -35,12 +32,12 @@ def init_system():
     Settings.llm = GoogleGenAI(model="gemini-3.5-flash-lite", api_key=api_key, temperature=0.0)
     Settings.embed_model = HuggingFaceEmbedding(model_name="BAAI/bge-small-en-v1.5")
     Settings.text_splitter = TokenTextSplitter(chunk_size=512, chunk_overlap=50)
-
+    
     db_client = chromadb.PersistentClient(path="./enterprise_chroma_db")
     chroma_collection = db_client.get_or_create_collection("company_knowledge")
     vector_store = ChromaVectorStore(chroma_collection=chroma_collection)
     storage_context = StorageContext.from_defaults(vector_store=vector_store)
-
+    
     index = VectorStoreIndex.from_vector_store(vector_store, storage_context=storage_context)
     return index, storage_context, chroma_collection
 
@@ -58,7 +55,7 @@ def edit_local_file(file_path: str, action: str, target_text: str, replacement_t
     if os.path.exists(os.path.join("uploaded_docs", os.path.basename(file_path))):
         file_path = os.path.join("uploaded_docs", os.path.basename(file_path))
     elif not os.path.exists(file_path):
-        return f"TOOL_ERROR: File '{file_path}' was not found. Please upload the file from the sidebar first."
+        return f"TOOL_ERROR: File '{file_path}' nahi mili. Pehle left side se file upload karein."
 
     try:
         if file_path.endswith(".txt"):
@@ -69,24 +66,24 @@ def edit_local_file(file_path: str, action: str, target_text: str, replacement_t
                 content += f"\n{target_text.strip()}"
             elif action.lower() == "delete":
                 if target_text.strip() not in content:
-                    return f"TOOL_ERROR: '{target_text}' was not found."
+                    return f"TOOL_ERROR: '{target_text}' nahi mila."
                 content = content.replace(target_text.strip(), "")
             elif action.lower() == "update":
                 if target_text.strip() not in content:
-                    return f"TOOL_ERROR: '{target_text}' was not found."
+                    return f"TOOL_ERROR: '{target_text}' nahi mila."
                 content = content.replace(target_text.strip(), replacement_text.strip())
 
             with open(file_path, "w", encoding="utf-8") as f:
                 f.write(content.strip() + "\n")
-            return f"[TOOL_EXECUTED] Action '{action}' completed on '{file_path}'."
+            return f"[TOOL_EXECUTED] '{file_path}' mein '{action}' mukammal ho gaya!"
 
         elif file_path.endswith(".csv") or file_path.endswith(".xlsx"):
             df = pd.read_csv(file_path) if file_path.endswith(".csv") else pd.read_excel(file_path)
-
+            
             if action.lower() == "add":
                 values = [v.strip().strip('"').strip("'") for v in target_text.split(",")]
                 if len(values) != len(df.columns):
-                    return f"TOOL_ERROR: File has {len(df.columns)} columns ({list(df.columns)})."
+                    return f"TOOL_ERROR: File mein {len(df.columns)} columns hain ({list(df.columns)})."
                 new_row = pd.DataFrame([values], columns=df.columns)
                 df = pd.concat([df, new_row], ignore_index=True)
 
@@ -94,13 +91,13 @@ def edit_local_file(file_path: str, action: str, target_text: str, replacement_t
                 first_word = target_text.split(",")[0].strip().strip('"').strip("'")
                 mask = df.apply(lambda row: row.astype(str).str.contains(first_word, case=False, regex=False).any(), axis=1)
                 if not mask.any():
-                    return f"TOOL_ERROR: '{first_word}' was not found in the file."
+                    return f"TOOL_ERROR: '{first_word}' file mein nahi mila."
                 df = df[~mask]
 
             elif action.lower() == "update":
                 old_vals = [v.strip().strip('"').strip("'") for v in target_text.split(",")]
                 new_vals = [v.strip().strip('"').strip("'") for v in replacement_text.split(",")]
-
+                
                 for i in range(min(len(old_vals), len(new_vals))):
                     o = old_vals[i]
                     n = new_vals[i]
@@ -110,39 +107,47 @@ def edit_local_file(file_path: str, action: str, target_text: str, replacement_t
                 df.to_csv(file_path, index=False)
             else:
                 df.to_excel(file_path, index=False)
-            return f"[TOOL_EXECUTED] '{file_path}' has been updated on disk."
+            return f"[TOOL_EXECUTED] '{file_path}' asli disk par 100% update ho gayi hai!"
 
         else:
-            return "TOOL_ERROR: Only .txt, .csv, and .xlsx files can be edited."
+            return "TOOL_ERROR: Sirf .txt, .csv, aur .xlsx files edit ho sakti hain."
     except PermissionError:
-        return "TOOL_ERROR: File is open in MS Excel. Please close Excel first."
+        return "TOOL_ERROR: File MS Excel mein khuli hai! Pehle Excel band karein."
     except Exception as e:
         return f"TOOL_ERROR: {e}"
 
 # 4. ACTION TOOL 2: Appointment Booking
-SCOPES = ["https://www.googleapis.com/auth/calendar"]
+
+import datetime
+from google.oauth2.credentials import Credentials
+from google_auth_oauthlib.flow import InstalledAppFlow
+from googleapiclient.discovery import build
+
+SCOPES = ['https://www.googleapis.com/auth/calendar']
+
 
 def book_google_calendar(customer_name: str, date_iso: str, purpose: str) -> str:
     """Books a real event in Google Calendar. date_iso must be 'YYYY-MM-DDTHH:MM:SS' (e.g. '2026-12-14T16:00:00')."""
     creds = None
     if "google_token" in st.secrets:
         creds = Credentials.from_authorized_user_info(dict(st.secrets["google_token"]), SCOPES)
-    elif os.path.exists("token.json"):
-        creds = Credentials.from_authorized_user_file("token.json", SCOPES)
+    elif os.path.exists('token.json'):
+        creds = Credentials.from_authorized_user_file('token.json', SCOPES)
     if creds and creds.expired and creds.refresh_token:
         from google.auth.transport.requests import Request
         creds.refresh(Request())
 
+
     start_dt = datetime.datetime.fromisoformat(date_iso)
     end_dt = start_dt + datetime.timedelta(hours=1)
 
-    service = build("calendar", "v3", credentials=creds)
+    service = build('calendar', 'v3', credentials=creds)
     event = {
-        "summary": f"Meeting: {customer_name} - {purpose}",
-        "start": {"dateTime": start_dt.isoformat(), "timeZone": "Asia/Karachi"},
-        "end": {"dateTime": end_dt.isoformat(), "timeZone": "Asia/Karachi"},
+        'summary': f"Meeting: {customer_name} - {purpose}",
+        'start': {'dateTime': start_dt.isoformat(), 'timeZone': 'Asia/Karachi'},
+        'end': {'dateTime': end_dt.isoformat(), 'timeZone': 'Asia/Karachi'},
     }
-    created_event = service.events().insert(calendarId="primary", body=event).execute()
+    created_event = service.events().insert(calendarId='primary', body=event).execute()
     return f"[TOOL_EXECUTED] Real Google Calendar event booked! Link: {created_event.get('htmlLink')}"
 
 # 5. ACTION TOOL 3 & 4: Email Tools
@@ -195,12 +200,12 @@ email_read_tool = FunctionTool.from_defaults(fn=read_latest_emails)
 with st.sidebar:
     st.header("📂 Knowledge Base & Files")
     uploaded_files = st.file_uploader(
-        "Upload files (Auto-Saves immediately)",
+        "Upload files (Auto-Saves immediately)", 
         type=["pdf", "xlsx", "csv", "txt"],
         accept_multiple_files=True
     )
-
-    # Automatic save immediately on upload
+    
+    # AUTOMATIC SAVE: Bina kisi extra button ke file upload hote hi save hogi!
     if "processed_files" not in st.session_state:
         st.session_state.processed_files = set()
 
@@ -220,15 +225,15 @@ with st.sidebar:
         if newly_added:
             st.success("✅ Files automatically saved!")
 
-    # Live preview and download
+    # LIVE PREVIEW & DOWNLOAD (Hamesha visible rahega)
     if os.path.exists("uploaded_docs") and os.listdir("uploaded_docs"):
         st.divider()
         st.subheader("👁️ Live File Preview & Download")
         available_files = os.listdir("uploaded_docs")
         selected_file = st.selectbox("Select file to view:", available_files)
         file_to_view = os.path.join("uploaded_docs", selected_file)
-
-        # Keep download button outside file-type branches so it shows for all files
+        
+      # ✅ Sahi Indentation (Download button sab files ke liye bahar rakhein):
         if selected_file.endswith(".csv"):
             st.dataframe(pd.read_csv(file_to_view), use_container_width=True)
         elif selected_file.endswith(".xlsx"):
@@ -245,7 +250,7 @@ with st.sidebar:
                 key=f"dl_{selected_file}_{os.path.getmtime(file_to_view)}"
             )
 
-    # Clear memory button
+# CLEAR MEMORY BUTTON (Sidebar aur Button dono ke andar hona chahiye)
     st.divider()
     if st.button("🗑️ Clear All Saved Data & Memory"):
         all_ids = chroma_collection.get()["ids"]
@@ -254,25 +259,26 @@ with st.sidebar:
         if os.path.exists("uploaded_docs"):
             shutil.rmtree("uploaded_docs")
         st.session_state.processed_files = set()
-        st.warning("🧹 All saved data and memory have been deleted.")
+        st.warning("🧹 Saara purana data aur memory delete ho gayi!")
         st.rerun()
 
 # 7. Connect All Tools
+
 query_engine = index.as_query_engine(similarity_top_k=5)
 rag_tool = QueryEngineTool.from_defaults(
-    query_engine=query_engine,
-    name="company_documents_search",
-    description="Searches company PDFs, Excel sheets, and policies to answer questions."
+query_engine=query_engine,
+name="company_documents_search",
+description="Searches company PDFs, Excel sheets, and policies to answer questions."
 )
 all_tools = [rag_tool, file_editor_tool, booking_tool, email_send_tool, email_read_tool]
 
 # 8. Chat Interface
+
 if "messages" not in st.session_state:
     st.session_state.messages = []
 for msg in st.session_state.messages:
     with st.chat_message(msg["role"]):
         st.markdown(msg["content"])
-
 if user_input := st.chat_input("Ask questions, edit files, book appointments, or manage emails..."):
     st.session_state.messages.append({"role": "user", "content": user_input})
     with st.chat_message("user"):
@@ -280,6 +286,7 @@ if user_input := st.chat_input("Ask questions, edit files, book appointments, or
 
     with st.chat_message("assistant"):
         with st.spinner("AI Agent executing..."):
+            # ... baaki code bilkul sahi hai
             try:
                 agent = FunctionAgent(
                     tools=all_tools,
@@ -289,13 +296,13 @@ if user_input := st.chat_input("Ask questions, edit files, book appointments, or
                         "CRITICAL RULE 1 (STRICT RAG): Whenever the user asks ANY factual question (like 'what is...', 'explain...', 'who...', etc.), "
                         "you MUST FIRST call the `company_documents_search` tool to search the uploaded files. "
                         "Answer ONLY using the information returned by `company_documents_search`. "
-                        "If the answer is NOT in the uploaded files, strictly reply: 'Sorry, the answer to this question is not available in the uploaded files.' DO NOT use your own general knowledge! "
+                        "If the answer is NOT in the uploaded files, strictly reply: 'Maaf kijiyega, is sawal ka jawab uploaded file mein maujood nahi hai.' DO NOT use your own general knowledge! "
                         "CRITICAL RULE 2: When asked to add, delete, or update any file, you MUST call `edit_local_file`. "
                         "CRITICAL RULE 3: When asked to book a meeting/appointment, call `book_google_calendar`. "
                         "CRITICAL RULE 4: When asked to read or send emails, call `read_latest_emails` or `send_email`."
                     )
                 )
-
+ 
                 async def run_agent():
                     return await agent.run(user_msg=user_input)
 
@@ -307,6 +314,6 @@ if user_input := st.chat_input("Ask questions, edit files, book appointments, or
             st.markdown(bot_reply)
             st.session_state.messages.append({"role": "assistant", "content": bot_reply})
 
-            # Refresh sidebar preview immediately after file mutations
-            if any(word in user_input.lower() for word in ("update", "add", "delete", "replace")):
+            # Jaise hi file update ho, sidebar ka Live Preview foran refresh karein!
+            if "update" in user_input.lower() or "add" in user_input.lower() or "delete" in user_input.lower() or "replace" in user_input.lower():
                 st.rerun()
