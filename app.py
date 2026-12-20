@@ -75,7 +75,7 @@ def edit_local_file(file_path: str, action: str, target_text: str, replacement_t
 
             with open(file_path, "w", encoding="utf-8") as f:
                 f.write(content.strip() + "\n")
-            return f"[TOOL_EXECUTED] '{file_path}' mein '{action}' mukammal ho gaya!"
+            return f"[TOOL_EXECUTED] Successfully performed '{action}' on '{file_path}'."
 
         elif file_path.endswith(".csv") or file_path.endswith(".xlsx"):
             df = pd.read_csv(file_path) if file_path.endswith(".csv") else pd.read_excel(file_path)
@@ -107,7 +107,7 @@ def edit_local_file(file_path: str, action: str, target_text: str, replacement_t
                 df.to_csv(file_path, index=False)
             else:
                 df.to_excel(file_path, index=False)
-            return f"[TOOL_EXECUTED] '{file_path}' asli disk par 100% update ho gayi hai!"
+            return f"[TOOL_EXECUTED] Successfully performed '{action}' on '{file_path}'."
 
         else:
             return "TOOL_ERROR: Sirf .txt, .csv, aur .xlsx files edit ho sakti hain."
@@ -293,15 +293,12 @@ if user_input := st.chat_input("Ask questions, edit files, book appointments, or
                     llm=Settings.llm,
                     system_prompt=(
                         "You are a strict Enterprise AI Knowledge & Action Assistant. "
-                        "CRITICAL RULE 1 (STRICT RAG): Whenever the user asks ANY factual question (like 'what is...', 'explain...', 'who...', etc.), "
-                        "you MUST FIRST call the `company_documents_search` tool to search the uploaded files. "
-                        "Answer ONLY using the information returned by `company_documents_search`. "
-                        "If the answer is NOT in the uploaded files, strictly reply: 'Maaf kijiyega, is sawal ka jawab uploaded file mein maujood nahi hai.' DO NOT use your own general knowledge! "
-                        "CRITICAL RULE 2: When asked to add, delete, or update any file, you MUST call `edit_local_file`. "
-                        "CRITICAL RULE 3: When asked to book a meeting/appointment, call `book_google_calendar`. "
-                        "CRITICAL RULE 4: When asked to read or send emails, call `read_latest_emails` or `send_email`."
+                        "LANGUAGE RULE (MOST IMPORTANT): Always reply in the EXACT SAME LANGUAGE that the user used in their message (if the user writes in English, reply strictly in English; if Urdu, reply in Urdu; if Arabic or Spanish, reply in that language). "
+                        "STRICT RAG RULE: Whenever the user asks ANY factual question, you MUST FIRST call `company_documents_search` and answer ONLY using the uploaded files. If the answer is not in the files, politely state in the user's language that the information is not available in the uploaded documents. "
+                        "ACTION TOOLS RULE: Call `edit_local_file` for file edits, `book_google_calendar` for appointments, and `read_latest_emails` or `send_email` for emails."
                     )
                 )
+
  
                 async def run_agent():
                     return await agent.run(user_msg=user_input)
