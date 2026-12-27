@@ -89,10 +89,11 @@ def edit_local_file(file_path: str, action: str, target_text: str, replacement_t
 
             elif action.lower() == "delete":
                 first_word = target_text.split(",")[0].strip().strip('"').strip("'")
-                mask = df.apply(lambda row: row.astype(str).str.contains(first_word, case=False, regex=False).any(), axis=1)
+                mask = df.apply(lambda row: row.astype(str).str.strip().str.lower().eq(first_word.lower()).any(), axis=1)
                 if not mask.any():
-                    return f"TOOL_ERROR: '{first_word}' file mein nahi mila."
+                    return f"TOOL_ERROR: '{first_word}' Not found in the file."
                 df = df[~mask]
+
 
             elif action.lower() == "update":
                 old_vals = [v.strip().strip('"').strip("'") for v in target_text.split(",")]
@@ -343,5 +344,7 @@ if user_input := st.chat_input("Ask questions, edit files, book appointments, or
             st.session_state.messages.append({"role": "assistant", "content": bot_reply})
 
             # Jaise hi file update ho, sidebar ka Live Preview foran refresh karein!
-            if "update" in user_input.lower() or "add" in user_input.lower() or "delete" in user_input.lower() or "replace" in user_input.lower():
+           
+            if any(word in user_input.lower() for word in ["update", "add", "delete", "replace", "remove", "change"]):
                 st.rerun()
+ 
