@@ -265,7 +265,7 @@ with st.sidebar:
 
 # 7. Connect All Tools
 
-query_engine = index.as_query_engine(similarity_top_k=5)
+query_engine = index.as_query_engine(similarity_top_k=10)
 rag_tool = QueryEngineTool.from_defaults(
 query_engine=query_engine,
 name="company_documents_search",
@@ -299,8 +299,34 @@ def query_excel_csv(question: str) -> str:
     return str(ans)
 
 table_tool = FunctionTool.from_defaults(fn=query_excel_csv)
+def list_and_summarize_files() -> str:
+    """Lists all uploaded files and summarizes up to 15 files safely without crashing on large folders."""
+    if not os.path.exists("uploaded_docs") or not os.listdir("uploaded_docs"):
+        return "No files are currently uploaded."
+    
+    all_files = os.listdir("uploaded_docs")
+    total_count = len(all_files)
+    
+    # Sirf pehli 15 files ke shuru ke 400 haroof parhega taaki 500 files par bhi crash na ho!
+    summaries = []
+    for fname in all_files[:15]:
+        fpath = os.path.join("uploaded_docs", fname)
+        try:
+            docs = SimpleDirectoryReader(input_files=[fpath]).load_data()
+            sample = "\n".join([d.text for d in docs])[:400]
+            summaries.append(f"File: {fname} | Sample: {sample}")
+        except Exception:
+            summaries.append(f"File: {fname}")
+            
+    combined = "\n".join(summaries)
+    ans = Settings.llm.complete(
+        f"Total files in folder: {total_count}. All file names: {', '.join(all_files)}.\n"
+        f"Give a 1-line description for each of these files:\n\n{combined}"
+    )
+    return str(ans)
+summary_tool = FunctionTool.from_defaults(fn=list_and_summarize_files)
 
-all_tools = [table_tool, rag_tool, file_editor_tool, booking_tool, email_send_tool, email_read_tool]
+all_tools = [table_tool, rag_tool, file_editor_tool, booking_tool, email_send_tool, email_read_tool, summary_tool]
 
 
 # 8. Chat Interface
@@ -328,6 +354,7 @@ if user_input := st.chat_input("Ask questions, edit files, book appointments, or
                         "STRICT RAG RULE: Whenever the user asks ANY factual question, you MUST FIRST call `company_documents_search` and answer ONLY using the uploaded files. If the answer is not in the files, politely state in the user's language that the information is not available in the uploaded documents. "
                         "ACTION TOOLS RULE: Call `edit_local_file` for file edits, `book_google_calendar` for appointments, and `read_latest_emails` or `send_email` for emails."
                         "For ANY question about CSV or Excel tables (like counting, marks, prices, filtering), ALWAYS use query_excel_csv first."
+                        "CRITICAL: Whenever the user asks to list, count, or summarize/describe the uploaded files or documents, you MUST call the list_and_summarize_files tool."
                     )
                 )
 
