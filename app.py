@@ -270,7 +270,37 @@ query_engine=query_engine,
 name="company_documents_search",
 description="Searches company PDFs, Excel sheets, and policies to answer questions."
 )
-all_tools = [rag_tool, file_editor_tool, booking_tool, email_send_tool, email_read_tool]
+# NAYA TOOL: Excel aur CSV files ka 100% exact maths aur filtering karne ke liye
+def query_excel_csv(question: str) -> str:
+    """Use this tool whenever the user asks questions, counts, or filters data from .csv or .xlsx files."""
+    if not os.path.exists("uploaded_docs"):
+        return "No files uploaded yet."
+    
+    tables_text = []
+    for fname in os.listdir("uploaded_docs"):
+        fpath = os.path.join("uploaded_docs", fname)
+        if fname.endswith(".csv"):
+            df = pd.read_csv(fpath)
+            tables_text.append(f"--- File: {fname} ---\n{df.to_string(index=False)}")
+        elif fname.endswith(".xlsx"):
+            df = pd.read_excel(fpath)
+            tables_text.append(f"--- File: {fname} ---\n{df.to_string(index=False)}")
+            
+    if not tables_text:
+        return "No CSV or Excel files found."
+        
+    all_tables = "\n\n".join(tables_text)
+    ans = Settings.llm.complete(
+        f"Analyze the exact table data below and answer the question with 100% mathematical precision. "
+        f"Pay strict attention to '>' (strictly greater than, do NOT include equal values) vs '>='.\n\n"
+        f"{all_tables}\n\nQuestion: {question}"
+    )
+    return str(ans)
+
+table_tool = FunctionTool.from_defaults(fn=query_excel_csv)
+
+all_tools = [table_tool, rag_tool, file_editor_tool, booking_tool, email_send_tool, email_read_tool]
+
 
 # 8. Chat Interface
 
@@ -296,6 +326,7 @@ if user_input := st.chat_input("Ask questions, edit files, book appointments, or
                         "LANGUAGE RULE (MOST IMPORTANT): Always reply in the EXACT SAME LANGUAGE that the user used in their message (if the user writes in English, reply strictly in English; if Urdu, reply in Urdu; if Arabic or Spanish, reply in that language). "
                         "STRICT RAG RULE: Whenever the user asks ANY factual question, you MUST FIRST call `company_documents_search` and answer ONLY using the uploaded files. If the answer is not in the files, politely state in the user's language that the information is not available in the uploaded documents. "
                         "ACTION TOOLS RULE: Call `edit_local_file` for file edits, `book_google_calendar` for appointments, and `read_latest_emails` or `send_email` for emails."
+                        "For ANY question about CSV or Excel tables (like counting, marks, prices, filtering), ALWAYS use query_excel_csv first."
                     )
                 )
 
